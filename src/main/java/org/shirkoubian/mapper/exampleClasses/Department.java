@@ -1,6 +1,4 @@
-package org.shirkoubian.exampleClasses;
-
-import org.shirkoubian.mapper.MapIgnore;
+package org.shirkoubian.mapper.exampleClasses;
 
 import java.util.ArrayList;
 import java.util.List;

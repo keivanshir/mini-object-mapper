@@ -1,4 +1,4 @@
-package org.shirkoubian.exampleClasses;
+package org.shirkoubian.mapper.exampleClasses;
 
 public class Manager {
     private Long id;

@@ -1,6 +1,6 @@
-package org.shirkoubian.exampleClasses;
+package org.shirkoubian.mapper.exampleClasses;
 
-import org.shirkoubian.mapper.MapName;
+import org.shirkoubian.mapper.annotations.MapName;
 
 public class Student {
     private int id;

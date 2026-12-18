@@ -1,4 +1,4 @@
-package org.shirkoubian.exampleClasses;
+package org.shirkoubian.mapper.exampleClasses;
 
 public enum DepartmentType {
     CIVIL(1, "عمران"),

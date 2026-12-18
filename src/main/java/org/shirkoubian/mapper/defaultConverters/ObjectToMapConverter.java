@@ -1,4 +1,8 @@
-package org.shirkoubian.mapper;
+package org.shirkoubian.mapper.defaultConverters;
+
+import org.shirkoubian.mapper.ConverterRegistry;
+import org.shirkoubian.mapper.annotations.MapIgnore;
+import org.shirkoubian.mapper.annotations.MapName;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
@@ -7,30 +11,37 @@ import java.util.*;
 
 public class ObjectToMapConverter {
 
+
     private ObjectToMapConverter() {
     }
 
 
     public static Object convert(Object object) {
-        if (object == null) {
-            return null;
-        }
+        return convert(object, 2, new ConverterRegistry());
+    }
 
-        return convertValue(object, new IdentityHashMap<Object, Boolean>(), 0, 2);
+    public static Object convert(Object object, ConverterRegistry registry) {
+        return convert(object, 2, registry);
     }
     /**
      * Public entry point.
      */
     public static Object convert(Object object, int maxDepth) {
-        if (object == null) {
-            return null;
-        }
+        return convert(object, maxDepth, new ConverterRegistry());
+    }
 
-        return convertValue(object, new IdentityHashMap<Object, Boolean>(), 0, maxDepth);
+    public static Object convert(Object object, int maxDepth, ConverterRegistry registry) {
+        if (object == null) return null;
+        if (registry == null) throw new IllegalArgumentException("ConverterRegistry must not be null");
+        return convertValue(object, new IdentityHashMap<Object, Boolean>(), 0, maxDepth, registry);
     }
 
     public static Map<String, Object> toMap(Object object, int maxDepth) {
-        Object result = convertValue(object, new IdentityHashMap<Object, Boolean>(),0, maxDepth);
+        return toMap(object, maxDepth, new ConverterRegistry());
+    }
+
+    public static Map<String, Object> toMap(Object object, int maxDepth, ConverterRegistry registry) {
+        Object result = convertValue(object, new IdentityHashMap<Object, Boolean>(), 0, maxDepth, registry);
 
         if (!(result instanceof Map)) {
             throw new IllegalArgumentException(
@@ -44,7 +55,7 @@ public class ObjectToMapConverter {
     /**
      * Converts an ordinary Java object into a Map.
      */
-    private static Map<String, Object> convertObject(Object object, IdentityHashMap<Object, Boolean> visited, int currentDepth, int maxDepth) {
+    private static Map<String, Object> convertObject(Object object, IdentityHashMap<Object, Boolean> visited, int currentDepth, int maxDepth, ConverterRegistry registry) {
 
         if (visited.containsKey(object)) {
             throw new IllegalArgumentException("Circular reference detected: " + object.getClass().getName());
@@ -69,7 +80,7 @@ public class ObjectToMapConverter {
 
                     Object value = field.get(object);
 
-                    result.put(getMapFieldName(field), convertValue(value, visited,currentDepth + 1, maxDepth));
+                    result.put(getMapFieldName(field), convertValue(value, visited,currentDepth + 1, maxDepth, registry));
 
                 } catch (IllegalAccessException e) {
                     throw new RuntimeException("Cannot access field: " + field.getName(), e);
@@ -86,13 +97,20 @@ public class ObjectToMapConverter {
     /**
      * Converts any supported value.
      */
-    private static Object convertValue(Object value, IdentityHashMap<Object, Boolean> visited, int currentDepth, int maxDepth) {
+    private static Object convertValue(Object value, IdentityHashMap<Object, Boolean> visited, int currentDepth, int maxDepth, ConverterRegistry registry) {
 
         if (value == null) {
             return null;
         }
 
         Class<?> type = value.getClass();
+
+        if (registry.canConvertObjectToMap(type)) {
+            return registry.convertObjectToMap(value);
+        }
+        if (registry.canConvert(type, Map.class)) {
+            return registry.convert(value, (Class<Map>) Map.class);
+        }
 
         // Simple values
         if (isSimpleType(type)) {
@@ -115,7 +133,7 @@ public class ObjectToMapConverter {
                 List<Object> result = new ArrayList<Object>();
 
                 for (Object element : (Collection<?>) value) {
-                    result.add(convertValue(element, visited, currentDepth, maxDepth));
+                    result.add(convertValue(element, visited, currentDepth, maxDepth, registry));
                 }
 
                 return result;
@@ -133,7 +151,7 @@ public class ObjectToMapConverter {
             int length = Array.getLength(value);
 
             for (int i = 0; i < length; i++) {
-                result.add(convertValue(Array.get(value, i), visited, currentDepth, maxDepth));
+                result.add(convertValue(Array.get(value, i), visited, currentDepth, maxDepth, registry));
             }
 
             return result;
@@ -153,8 +171,8 @@ public class ObjectToMapConverter {
 
                 for (Map.Entry<?, ?> entry : ((Map<?, ?>) value).entrySet()) {
 
-                    Object key = convertValue(entry.getKey(), visited, currentDepth, maxDepth);
-                    Object mapValue = convertValue(entry.getValue(), visited, currentDepth, maxDepth);
+                    Object key = convertValue(entry.getKey(), visited, currentDepth, maxDepth, registry);
+                    Object mapValue = convertValue(entry.getValue(), visited, currentDepth, maxDepth, registry);
 
                     result.put(key, mapValue);
                 }
@@ -167,7 +185,7 @@ public class ObjectToMapConverter {
         }
 
         // Ordinary objects
-        return convertObject(value, visited, currentDepth, maxDepth);
+        return convertObject(value, visited, currentDepth, maxDepth, registry);
     }
 
     /**

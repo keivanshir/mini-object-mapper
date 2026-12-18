@@ -1,4 +1,8 @@
-package org.shirkoubian.mapper;
+package org.shirkoubian.mapper.defaultConverters;
+
+import org.shirkoubian.mapper.ConverterRegistry;
+import org.shirkoubian.mapper.annotations.MapIgnore;
+import org.shirkoubian.mapper.annotations.MapName;
 
 import java.lang.reflect.*;
 import java.math.BigDecimal;
@@ -11,14 +15,24 @@ public class MapToObjectConverter {
     }
 
     public static <T> T convert(Map<String, Object> map, Class<T> targetClass) {
+        return convert(map, targetClass, new ConverterRegistry());
+    }
+
+    /**
+     * Converts a Map using the supplied custom converter registry.
+     * Registered converters are checked before the built-in conversions.
+     */
+    public static <T> T convert(Map<String, Object> map, Class<T> targetClass, ConverterRegistry registry) {
         if (map == null) {
             return null;
         }
-
-        return targetClass.cast(convertValue(map, targetClass));
+        if (registry == null) {
+            throw new IllegalArgumentException("ConverterRegistry must not be null");
+        }
+        return targetClass.cast(convertValue(map, targetClass, registry));
     }
 
-    private static Object convertValue(Object value, Type targetType) {
+    private static Object convertValue(Object value, Type targetType, ConverterRegistry registry) {
         if (value == null) {
             return null;
         }
@@ -30,7 +44,7 @@ public class MapToObjectConverter {
                 Class<?> rawClass = (Class<?>) rawType;
 
                 if (Collection.class.isAssignableFrom(rawClass)) {
-                    return convertCollection(value, rawClass, parameterizedType.getActualTypeArguments()[0]);
+                    return convertCollection(value, rawClass, parameterizedType.getActualTypeArguments()[0], registry);
                 }
 
                 if (Map.class.isAssignableFrom(rawClass)) {
@@ -38,12 +52,13 @@ public class MapToObjectConverter {
                             value,
                             rawClass,
                             parameterizedType.getActualTypeArguments()[0],
-                            parameterizedType.getActualTypeArguments()[1]
+                            parameterizedType.getActualTypeArguments()[1],
+                            registry
                     );
                 }
             }
 
-            return convertValue(value, rawType);
+            return convertValue(value, rawType, registry);
         }
 
         if (!(targetType instanceof Class)) {
@@ -51,6 +66,11 @@ public class MapToObjectConverter {
         }
 
         Class<?> targetClass = (Class<?>) targetType;
+
+        // Custom converters take precedence over built-in conversion rules.
+        if (registry.canConvert(value.getClass(), targetClass)) {
+            return registry.convert(value, (Class<Object>) targetClass);
+        }
 
         // Handle null-compatible and simple values.
         if (targetClass.isAssignableFrom(value.getClass())) {
@@ -63,22 +83,22 @@ public class MapToObjectConverter {
 
         // Handle arrays.
         if (targetClass.isArray()) {
-            return convertArray(value, targetClass.getComponentType());
+            return convertArray(value, targetClass.getComponentType(), registry);
         }
 
         // Handle collections without generic information.
         if (Collection.class.isAssignableFrom(targetClass)) {
-            return convertCollection(value, targetClass, Object.class);
+            return convertCollection(value, targetClass, Object.class, registry);
         }
 
         // Handle maps without generic information.
         if (Map.class.isAssignableFrom(targetClass)) {
-            return convertMap(value, targetClass, Object.class, Object.class);
+            return convertMap(value, targetClass, Object.class, Object.class, registry);
         }
 
         // Handle ordinary objects.
         if (value instanceof Map) {
-            return convertObject((Map<?, ?>) value, targetClass);
+            return convertObject((Map<?, ?>) value, targetClass, registry);
         }
 
         throw new IllegalArgumentException(
@@ -88,7 +108,7 @@ public class MapToObjectConverter {
     }
 
 
-    private static Object convertObject(Map<?, ?> map, Class<?> targetClass) {
+    private static Object convertObject(Map<?, ?> map, Class<?> targetClass, ConverterRegistry registry) {
 
         Object instance = createInstance(targetClass);
 
@@ -120,7 +140,7 @@ public class MapToObjectConverter {
             try {
                 field.setAccessible(true);
 
-                Object convertedValue = convertValue(value, field.getGenericType());
+                Object convertedValue = convertValue(value, field.getGenericType(), registry);
 
                 field.set(instance, convertedValue);
 
@@ -137,7 +157,8 @@ public class MapToObjectConverter {
     private static Object convertCollection(
             Object value,
             Class<?> collectionClass,
-            Type elementType) {
+            Type elementType,
+            ConverterRegistry registry) {
 
         if (!(value instanceof Collection)) {
             throw new IllegalArgumentException(
@@ -148,7 +169,7 @@ public class MapToObjectConverter {
         Collection<Object> result = createCollection(collectionClass);
 
         for (Object element : (Collection<?>) value) {
-            result.add(convertValue(element, elementType));
+            result.add(convertValue(element, elementType, registry));
         }
 
         return result;
@@ -158,7 +179,8 @@ public class MapToObjectConverter {
             Object value,
             Class<?> mapClass,
             Type keyType,
-            Type valueType) {
+            Type valueType,
+            ConverterRegistry registry) {
 
         if (!(value instanceof Map)) {
             throw new IllegalArgumentException(
@@ -172,8 +194,8 @@ public class MapToObjectConverter {
 
         for (Map.Entry<?, ?> entry : source.entrySet()) {
 
-            Object key = convertValue(entry.getKey(), keyType);
-            Object mapValue = convertValue(entry.getValue(), valueType);
+            Object key = convertValue(entry.getKey(), keyType, registry);
+            Object mapValue = convertValue(entry.getValue(), valueType, registry);
 
             result.put(key, mapValue);
         }
@@ -181,7 +203,7 @@ public class MapToObjectConverter {
         return result;
     }
 
-    private static Object convertArray(Object value, Class<?> componentType) {
+    private static Object convertArray(Object value, Class<?> componentType, ConverterRegistry registry) {
 
         if (!(value instanceof Collection) && !value.getClass().isArray()) {
             throw new IllegalArgumentException(
@@ -201,7 +223,7 @@ public class MapToObjectConverter {
                     ? getCollectionElement((Collection<?>) value, i)
                     : Array.get(value, i);
 
-            Array.set(result, i, convertValue(element, componentType));
+            Array.set(result, i, convertValue(element, componentType, registry));
         }
 
         return result;

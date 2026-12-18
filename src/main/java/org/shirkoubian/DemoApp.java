@@ -1,10 +1,10 @@
 package org.shirkoubian;
 
-import org.shirkoubian.exampleClasses.Department;
-import org.shirkoubian.exampleClasses.DepartmentType;
-import org.shirkoubian.exampleClasses.Student;
-import org.shirkoubian.mapper.MapToObjectConverter;
-import org.shirkoubian.mapper.ObjectToMapConverter;
+import org.shirkoubian.mapper.exampleClasses.Department;
+import org.shirkoubian.mapper.exampleClasses.DepartmentType;
+import org.shirkoubian.mapper.exampleClasses.Student;
+import org.shirkoubian.mapper.defaultConverters.MapToObjectConverter;
+import org.shirkoubian.mapper.defaultConverters.ObjectToMapConverter;
 
 import java.util.*;
 
